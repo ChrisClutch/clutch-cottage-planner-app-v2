@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CottageOS | Clutch Industries Cluster Cottage Planner</title>
+    <style>
+        :root {
+            --bg-color: #f4f5f7;
+            --panel-bg: #ffffff;
+            --text-main: #2d3748;
+            --border-color: #e2e8f0;
+            --primary: #1A365D; /* Darker corporate blue */
+            --primary-hover: #2B6CB0;
+            --accent: #D69E2E; /* Clutch gold accent */
+            --success: #38a169;
+            --danger: #e53e3e;
+            --lot-bg: #ffffff;
+            --grid-color: #edf2f7;
+        }
+
+        * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; padding: 0; display: flex; height: 100vh; background-color: var(--bg-color); color: var(--text-main); overflow: hidden; }
+
+        /* Branding */
+        .brand-header { padding: 15px 20px; background: var(--primary); color: white; border-bottom: 3px solid var(--accent); display: flex; flex-direction: column; }
+        .brand-header h1 { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: 0.5px; }
+        .brand-header span { font-size: 0.75rem; color: #cbd5e0; text-transform: uppercase; letter-spacing: 1px; margin-top: 3px; }
+
+        /* Layout */
+        #app { display: flex; width: 100%; height: 100%; flex-direction: column; }
+        .main-workspace { display: flex; flex-grow: 1; overflow: hidden; }
+        .sidebar { width: 340px; background: var(--panel-bg); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; overflow-y: auto; z-index: 10; }
+        .sidebar-content { padding: 20px; }
+        .sidebar-right { border-right: none; border-left: 1px solid var(--border-color); width: 360px; }
+        #canvas-container { flex-grow: 1; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; background: #e2e8f0; }
+        
+        /* Typography & Controls */
+        h2 { font-size: 1.1rem; margin-top: 0; margin-bottom: 15px; color: var(--primary); border-bottom: 2px solid var(--border-color); padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        h3 { font-size: 0.95rem; margin: 15px 0 10px; color: #4a5568; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 0.8rem; margin-bottom: 4px; font-weight: 600; color: #4a5568; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 0.9rem; }
+        .form-row { display: flex; gap: 10px; }
+        
+        button { background: var(--primary); color: white; border: none; padding: 10px 12px; border-radius: 5px; cursor: pointer; font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; width: 100%; transition: all 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        button:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        button.secondary { background: #edf2f7; color: #2d3748; border: 1px solid #cbd5e0; box-shadow: none; }
+        button.secondary:hover { background: #e2e8f0; }
+        button.ai-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; }
+        button.ai-btn:hover { background: linear-gradient(135deg, #764ba2 0%, #667eea 100%); }
+        button.action-btn { background: var(--accent); color: #1a202c; }
+        button.action-btn:hover { background: #b7791f; }
+        
+        /* Palette */
+        .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; }
+        
+        /* Properties Panel */
+        #properties-panel { background: #f7fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 20px; }
+        
+        /* Checklist */
+        .checklist { list-style: none; padding: 0; margin: 0; font-size: 0.85rem; }
+        .checklist li { padding: 8px 0; border-bottom: 1px solid #edf2f7; display: flex; align-items: flex-start; }
+        .checklist li span.icon { margin-right: 8px; font-weight: bold; }
+        .pass .icon { color: var(--success); }
+        .fail { color: var(--danger); font-weight: 600; }
+        
+        /* SVG Canvas */
+        svg { background: transparent; cursor: grab; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        svg:active { cursor: grabbing; }
+        .element { cursor: pointer; stroke-width: 2; transition: stroke 0.1s; }
+        .element:hover { stroke: #000 !important; }
+        .element.selected { stroke: var(--accent) !important; stroke-width: 3; stroke-dasharray: 4; }
+        .element.invalid { stroke: var(--danger) !important; stroke-width: 3; }
+        
+        #tooltip { position: absolute; background: rgba(26, 32, 44, 0.9); color: white; padding: 8px 12px; border-radius: 4px; font-size: 0.8rem; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 100; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+
+        /* Modal / Assumption Page */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+        .modal-content { background: white; width: 500px; max-height: 90vh; overflow-y: auto; border-radius: 8px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); display: flex; flex-direction: column; }
+        .modal-header { padding: 20px; border-bottom: 1px solid var(--border-color); background: #f7fafc; border-radius: 8px 8px 0 0; }
+        .modal-header h2 { margin: 0; border: none; padding: 0; color: var(--primary); }
+        .modal-body { padding: 20px; }
+        .modal-footer { padding: 15px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px; background: #f7fafc; border-radius: 0 0 8px 8px; }
+        .assumption-note { font-size: 0.85rem; color: #718096; margin-bottom: 15px; background: #ebf4ff; padding: 10px; border-radius: 4px; border-left: 4px solid #3182ce; }
+
+        /* Loader */
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 20px auto; display: none; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- BRAND HEADER -->
+    <div class="brand-header">
+        <h1>CottageOS</h1>
+        <span>Clutch Industries - Cluster Cottage Planner</span>
+    </div>
+
+    <div class="main-workspace">
+        <!-- LEFT SIDEBAR -->
+        <div class="sidebar">
+            <div class="sidebar-content">
+                <h2>AI Assistance</h2>
+                <button class="ai-btn" onclick="openAIUploadModal()">✨ Upload Local Code (AI Parse)</button>
+                <button class="action-btn" onclick="runOptimizedFit()">⚡ Generate Optimized Fit</button>
+                
+                <h2 style="margin-top: 25px;">Site Setup</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Lot Width (ft)</label>
+                        <input type="number" id="lot-w" value="100" onchange="updateLot()">
+                    </div>
+                    <div class="form-group">
+                        <label>Lot Depth (ft)</label>
+                        <input type="number" id="lot-d" value="150" onchange="updateLot()">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Zoning Profile</label>
+                    <select id="zone-select" onchange="updateLot()">
+                        <option value="Custom">Custom (AI Uploaded)</option>
+                        <option value="RM-II" selected>RM-II (Salem Model)</option>
+                        <option value="RM-I">RM-I</option>
+                        <option value="Base">Base Zone</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Street Edge</label>
+                        <select id="street-edge" onchange="updateLot()">
+                            <option value="bottom">Bottom</option>
+                            <option value="top">Top</option>
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Alley Edge</label>
+                        <select id="alley-edge" onchange="updateLot()">
+                            <option value="none">None</option>
+                            <option value="top">Top</option>
+                            <option value="bottom">Bottom</option>
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                        </select>
+                    </div>
+                </div>
+
+                <h2 style="margin-top: 20px;">Build Elements</h2>
+                <div class="palette">
+                    <button class="secondary" onclick="addElement('cottage', 25, 30)">+ Cottage</button>
+                    <button class="secondary" onclick="addElement('courtyard', 40, 20)">+ Courtyard</button>
+                    <button class="secondary" onclick="addElement('parking', 10, 20)">+ Parking</button>
+                    <button class="secondary" onclick="addElement('garage', 20, 20)">+ Garage</button>
+                </div>
+
+                <!-- Properties Panel -->
+                <div id="properties-panel" style="display: none;">
+                    <h3>Selected Element</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Width (ft)</label>
+                            <input type="number" id="prop-w" oninput="updateSelectedProperty('w')">
+                        </div>
+                        <div class="form-group">
+                            <label>Depth (ft)</label>
+                            <input type="number" id="prop-h" oninput="updateSelectedProperty('h')">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Rotation (deg)</label>
+                        <input type="range" id="prop-rot" min="0" max="359" step="1" oninput="updateSelectedProperty('rot')">
+                    </div>
+                    <button style="background: var(--danger);" onclick="deleteSelected()">Remove Element</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MAIN CANVAS -->
+        <div id="canvas-container">
+            <svg id="plan-svg"></svg>
+            <div id="tooltip"></div>
+        </div>
+
+        <!-- RIGHT SIDEBAR -->
+        <div class="sidebar sidebar-right">
+            <div class="sidebar-content">
+                <h2>Live Compliance Checker</h2>
+                <ul id="checklist" class="checklist"></ul>
+
+                <h2 style="margin-top:25px;">Project Summary</h2>
+                <ul class="checklist" style="margin-bottom: 15px;">
+                    <li>Lot Area: <span id="stat-area" style="margin-left:auto;font-weight:bold;"></span></li>
+                    <li>Density (du/acre): <span id="stat-density" style="margin-left:auto;font-weight:bold;"></span></li>
+                    <li>Lot Coverage: <span id="stat-coverage" style="margin-left:auto;font-weight:bold;"></span></li>
+                    <li>Total Units: <span id="stat-units" style="margin-left:auto;font-weight:bold;"></span></li>
+                    <li>Total Parking: <span id="stat-parking" style="margin-left:auto;font-weight:bold;"></span></li>
+                </ul>
+
+                <h2 style="margin-top:25px;">Save & Export</h2>
+                <button onclick="exportJSON()">Save Project File</button>
+                <button class="secondary" onclick="document.getElementById('import-json').click()">Load Project File</button>
+                <input type="file" id="import-json" style="display:none" accept=".json" onchange="importJSON(event)">
+                <button class="secondary" onclick="exportPNG()">Export Image (PNG)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- AI ASSUMPTION PAGE MODAL -->
+<div id="ai-modal" class="modal-overlay">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>✨ AI Zoning Code Extraction</h2>
+        </div>
+        <div class="modal-body" id="ai-modal-upload-state">
+            <p style="font-size: 0.9rem; color: #4a5568;">Upload a municipal zoning code PDF or text file. CottageOS AI will analyze the text to extract setbacks, densities, and coverage limits automatically.</p>
+            <input type="file" id="code-upload" accept=".pdf,.txt,.doc,.docx" style="margin: 15px 0; width: 100%;">
+            <button class="ai-btn" onclick="processAICode()">Extract Rules</button>
+            <div class="loader" id="ai-loader"></div>
+            <p id="ai-status" style="text-align: center; font-size: 0.85rem; color: #718096; display: none; margin-top: 10px;">Reading document structure...</p>
+        </div>
+
+        <div class="modal-body" id="ai-modal-assumption-state" style="display: none;">
+            <div class="assumption-note">
+                <strong>Assumption Page:</strong> Review the parameters extracted by AI from your document. Adjust any values if they are incorrect before applying to the project.
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group"><label>Min Lot Area (sq ft)</label><input type="number" id="ai-min-area"></div>
+                <div class="form-group"><label>Max Lot Coverage (%)</label><input type="number" id="ai-max-cov"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Min Density (du/ac)</label><input type="number" id="ai-min-den"></div>
+                <div class="form-group"><label>Max Density (du/ac)</label><input type="number" id="ai-max-den"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Street Setback (ft)</label><input type="number" id="ai-sb-street"></div>
+                <div class="form-group"><label>Side/Rear Setback (ft)</label><input type="number" id="ai-sb-side"></div>
+            </div>
+            <div class="form-group"><label>Min Courtyard Area per Unit (sq ft)</label><input type="number" id="ai-cy-area"></div>
+        </div>
+        
+        <div class="modal-footer" id="ai-modal-footer" style="display: none;">
+            <button class="secondary" style="width: auto;" onclick="closeAIModal()">Cancel</button>
+            <button style="width: auto; background: var(--success);" onclick="applyAIRules()">Confirm & Apply</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ZONING RULES ENGINE
+ */
+let ZONING_RULES = {
+    'Custom': { minArea: 5000, minWidth: 40, minDepth: 70, maxCoverage: 0.70, minDensity: 6, maxDensity: 30 },
+    'Base': { minArea: 7000, minWidth: 40, minDepth: 80, maxCoverage: 1.0, minDensity: 4, maxDensity: 999 },
+    'RM-I': { minArea: 4000, minWidth: 40, minDepth: 70, maxCoverage: 1.0, minDensity: 4, maxDensity: 999 },
+    'RM-II':{ minArea: 6000, minWidth: 40, minDepth: 80, maxCoverage: 0.60, minDensity: 12, maxDensity: 28 }
+};
+
+let COMMON_RULES = {
+    unitMin: 5, unitMax: 12, maxFootprint: 900, courtyardPerUnit: 150, courtyardMinDim: 15,
+    setbackStreet: 10, setbackAlley: 10, setbackSideRear: 5
+};
+
+/**
+ * APPLICATION STATE
+ */
+let state = {
+    lot: { w: 100, h: 150, zone: 'RM-II', streetEdge: 'bottom', alleyEdge: 'none' },
+    elements: [],
+    selectedId: null, nextId: 1
+};
+
+const TYPES = {
+    cottage: { fill: '#a0aec0', stroke: '#4a5568', label: 'Cottage' },
+    courtyard: { fill: '#c6f6d5', stroke: '#38a169', label: 'Courtyard' },
+    parking: { fill: '#cbd5e0', stroke: '#718096', label: 'Parking' },
+    garage: { fill: '#a0aec0', stroke: '#718096', label: 'Garage' }
+};
+
+const PIXELS_PER_FOOT = 5; 
+let dragInfo = null;
+
+const svg = document.getElementById('plan-svg');
+const tooltip = document.getElementById('tooltip');
+
+function init() { setupCanvasInteractions(); runOptimizedFit(); }
+
+function updateLot() {
+    state.lot.w = parseFloat(document.getElementById('lot-w').value) || 100;
+    state.lot.h = parseFloat(document.getElementById('lot-d').value) || 150;
+    state.lot.zone = document.getElementById('zone-select').value;
+    state.lot.streetEdge = document.getElementById('street-edge').value;
+    state.lot.alleyEdge = document.getElementById('alley-edge').value;
+    render();
+}
+
+/**
+ * COTTAGE OS: AI OPTIMIZED FIT GENERATOR
+ * This acts as a spatial solver generating an optimal layout.
+ */
+function runOptimizedFit() {
+    // Clear canvas
+    state.elements = [];
+    state.nextId = 1;
+    
+    const w = state.lot.w;
+    const h = state.lot.h;
+    
+    // Calculate optimum units based on lot area & RM-II density
+    const acres = (w * h) / 43560;
+    const zoneInfo = ZONING_RULES[state.lot.zone];
+    // Target a sensible number between min density and max allowed by cluster rules (12)
+    let targetUnits = Math.floor(acres * (zoneInfo.maxDensity !== 999 ? zoneInfo.maxDensity * 0.9 : 18));
+    targetUnits = Math.max(COMMON_RULES.unitMin, Math.min(targetUnits, COMMON_RULES.unitMax));
+    
+    // Fit constraints
+    const sbS = COMMON_RULES.setbackSideRear;
+    const sbF = COMMON_RULES.setbackStreet;
+    
+    // Determine courtyard size
+    const cyReqArea = targetUnits * COMMON_RULES.courtyardPerUnit;
+    const cyW = Math.max(30, (w - (sbS*2) - 60)); // Leave room for cottages on sides
+    const cyH = Math.max(COMMON_RULES.courtyardMinDim, Math.ceil(cyReqArea / cyW));
+    
+    const cyX = (w / 2) - (cyW / 2);
+    const cyY = (h / 2) - (cyH / 2) - 10; // Shift slightly up to leave room for street parking if needed
+    
+    addElement('courtyard', cyW, cyH, cyX, cyY);
+
+    // Place Cottages (Row on top, Row on bottom of courtyard)
+    const topRowUnits = Math.ceil(targetUnits / 2);
+    const botRowUnits = targetUnits - topRowUnits;
+    
+    const cotW = 25, cotH = 25; // standard 625 sqft footprint
+    
+    // Top Row
+    const topSpacing = (w - (sbS*2) - (cotW * topRowUnits)) / (topRowUnits + 1);
+    for(let i=0; i<topRowUnits; i++) {
+        let x = sbS + topSpacing + (i * (cotW + topSpacing));
+        let y = cyY - cotH - 5; // 5ft above courtyard
+        addElement('cottage', cotW, cotH, x, y);
+    }
+
+    // Bottom Row
+    const botSpacing = (w - (sbS*2) - (cotW * botRowUnits)) / (botRowUnits + 1);
+    for(let i=0; i<botRowUnits; i++) {
+        let x = sbS + botSpacing + (i * (cotW + botSpacing));
+        let y = cyY + cyH + 5; // 5ft below courtyard
+        addElement('cottage', cotW, cotH, x, y);
+    }
+
+    // Place Parking Strip (Right side if possible, else bottom)
+    const pkW = 10, pkH = 20;
+    const totalPkW = pkW * targetUnits; // 1 space per unit
+    if (w - (cyX + cyW) > pkH + sbS + 5) {
+        // Place on right side vertically
+        for(let i=0; i<targetUnits; i++) {
+            addElement('parking', pkW, pkH, w - pkH - sbS, sbS + (i*pkW));
+        }
+    } else {
+        // Place along bottom street edge
+        for(let i=0; i<targetUnits; i++) {
+            addElement('parking', pkW, pkH, sbS + (i*pkW), h - pkH - sbF);
+        }
+    }
+
+    render();
+}
+
+/**
+ * COTTAGE OS: AI UPLOAD & ASSUMPTION PAGE (MOCK)
+ * Note for developers: To connect this to a real backend, replace the setTimeout 
+ * inside processAICode() with an API call:
+ * 
+ * fetch('YOUR_API_ENDPOINT/extract-zoning', { method: 'POST', body: formData })
+ *   .then(res => res.json())
+ *   .then(data => { populateAssumptionForm(data); showAssumptionPage(); })
+ */
+function openAIUploadModal() {
+    document.getElementById('ai-modal').style.display = 'flex';
+    document.getElementById('ai-modal-upload-state').style.display = 'block';
+    document.getElementById('ai-modal-assumption-state').style.display = 'none';
+    document.getElementById('ai-modal-footer').style.display = 'none';
+    document.getElementById('ai-loader').style.display = 'none';
+    document.getElementById('ai-status').style.display = 'none';
+}
+
+function closeAIModal() { document.getElementById('ai-modal').style.display = 'none'; }
+
+function processAICode() {
+    const file = document.getElementById('code-upload').files[0];
+    if(!file) return alert("Please select a file first.");
+
+    document.getElementById('ai-loader').style.display = 'block';
+    document.getElementById('ai-status').style.display = 'block';
+    const statusEl = document.getElementById('ai-status');
+
+    // Simulate AI parsing delay (Here is where your real API call goes)
+    setTimeout(() => { statusEl.innerText = "Extracting dimensional standards..."; }, 1000);
+    setTimeout(() => { statusEl.innerText = "Parsing setback requirements..."; }, 2500);
+    setTimeout(() => { 
+        // Mock extracted data
+        document.getElementById('ai-min-area').value = 5500;
+        document.getElementById('ai-max-cov').value = 65;
+        document.getElementById('ai-min-den').value = 8;
+        document.getElementById('ai-max-den').value = 24;
+        document.getElementById('ai-sb-street').value = 15;
+        document.getElementById('ai-sb-side').value = 5;
+        document.getElementById('ai-cy-area').value = 200;
+
+        // Switch UI to Assumption Page
+        document.getElementById('ai-modal-upload-state').style.display = 'none';
+        document.getElementById('ai-modal-assumption-state').style.display = 'block';
+        document.getElementById('ai-modal-footer').style.display = 'flex';
+    }, 4000);
+}
+
+function applyAIRules() {
+    // Save assumptions to 'Custom' profile
+    ZONING_RULES['Custom'].minArea = parseFloat(document.getElementById('ai-min-area').value);
+    ZONING_RULES['Custom'].maxCoverage = parseFloat(document.getElementById('ai-max-cov').value) / 100;
+    ZONING_RULES['Custom'].minDensity = parseFloat(document.getElementById('ai-min-den').value);
+    ZONING_RULES['Custom'].maxDensity = parseFloat(document.getElementById('ai-max-den').value);
+    
+    COMMON_RULES.setbackStreet = parseFloat(document.getElementById('ai-sb-street').value);
+    COMMON_RULES.setbackSideRear = parseFloat(document.getElementById('ai-sb-side').value);
+    COMMON_RULES.courtyardPerUnit = parseFloat(document.getElementById('ai-cy-area').value);
+
+    // Switch UI profile to Custom
+    document.getElementById('zone-select').value = 'Custom';
+    state.lot.zone = 'Custom';
+    
+    closeAIModal();
+    render();
+}
+
+/**
+ * STANDARD ELEMENT MANAGEMENT
+ */
+function addElement(type, w, h, x=null, y=null) {
+    if(x === null) x = state.lot.w / 2 - w / 2;
+    if(y === null) y = state.lot.h / 2 - h / 2;
+    state.elements.push({ id: state.nextId++, type, x, y, w, h, rot: 0, valid: true, violations: [] });
+    render();
+}
+
+function selectElement(id) {
+    state.selectedId = id;
+    const el = state.elements.find(e => e.id === id);
+    if(el) {
+        document.getElementById('properties-panel').style.display = 'block';
+        document.getElementById('prop-w').value = el.w;
+        document.getElementById('prop-h').value = el.h;
+        document.getElementById('prop-rot').value = el.rot;
+    } else {
+        document.getElementById('properties-panel').style.display = 'none';
+    }
+    render();
+}
+
+function updateSelectedProperty(prop) {
+    const el = state.elements.find(e => e.id === state.selectedId);
+    if(el) {
+        let val = parseFloat(document.getElementById(`prop-${prop}`).value);
+        if(!isNaN(val)) el[prop] = val;
+        render();
+    }
+}
+
+function deleteSelected() {
+    state.elements = state.elements.filter(e => e.id !== state.selectedId);
+    selectElement(null);
+}
+
+/**
+ * COMPLIANCE ENGINE
+ */
+function runComplianceCheck() {
+    state.elements.forEach(e => { e.valid = true; e.violations = []; });
+    let checks = [];
+    const zoneRules = ZONING_RULES[state.lot.zone];
+    const lotArea = state.lot.w * state.lot.h;
+    
+    checks.push({ name: `Min Lot Area (${zoneRules.minArea} sq ft)`, pass: lotArea >= zoneRules.minArea });
+    checks.push({ name: `Min Lot Width (40 ft)`, pass: state.lot.w >= zoneRules.minWidth });
+
+    const cottages = state.elements.filter(e => e.type === 'cottage');
+    checks.push({ name: `Cluster Size (5-12 units)`, pass: cottages.length >= COMMON_RULES.unitMin && cottages.length <= COMMON_RULES.unitMax });
+
+    const acres = lotArea / 43560;
+    const density = cottages.length / acres;
+    checks.push({ name: `Density (${zoneRules.minDensity}-${zoneRules.maxDensity === 999 ? 'Max' : zoneRules.maxDensity} du/ac)`, pass: density >= zoneRules.minDensity && density <= zoneRules.maxDensity });
+
+    const bldgs = state.elements.filter(e => e.type === 'cottage' || e.type === 'garage');
+    const covArea = bldgs.reduce((sum, e) => sum + (e.w * e.h), 0);
+    const covPct = covArea / lotArea;
+    if (zoneRules.maxCoverage < 1.0) checks.push({ name: `Lot Coverage (Max ${Math.round(zoneRules.maxCoverage * 100)}%)`, pass: covPct <= zoneRules.maxCoverage });
+
+    let footprintsPass = true;
+    cottages.forEach(c => {
+        if(c.w * c.h > COMMON_RULES.maxFootprint) { footprintsPass = false; c.valid = false; c.violations.push(`> ${COMMON_RULES.maxFootprint} sq ft`); }
+    });
+    checks.push({ name: `Max ${COMMON_RULES.maxFootprint}sf unit footprint`, pass: footprintsPass && cottages.length > 0 });
+
+    const courtyards = state.elements.filter(e => e.type === 'courtyard');
+    const cyTotal = courtyards.reduce((sum, e) => sum + (e.w * e.h), 0);
+    const cyReq = cottages.length * COMMON_RULES.courtyardPerUnit;
+    let cyDimPass = true;
+    courtyards.forEach(cy => {
+        if(cy.w < COMMON_RULES.courtyardMinDim || cy.h < COMMON_RULES.courtyardMinDim) { cyDimPass = false; cy.valid = false; cy.violations.push(`Min dim 15ft`); }
+    });
+    checks.push({ name: `Courtyard Area (Min ${cyReq}sf)`, pass: cyTotal >= cyReq && courtyards.length > 0 });
+    checks.push({ name: `Courtyard Min Dimension (15ft)`, pass: cyDimPass && courtyards.length > 0 });
+
+    let setbacksPass = true;
+    state.elements.forEach(e => {
+        if(e.type === 'courtyard') return;
+        let sbTop=COMMON_RULES.setbackSideRear, sbBot=COMMON_RULES.setbackSideRear, sbL=COMMON_RULES.setbackSideRear, sbR=COMMON_RULES.setbackSideRear;
+        
+        if(state.lot.streetEdge === 'top') sbTop = COMMON_RULES.setbackStreet;
+        if(state.lot.streetEdge === 'bottom') sbBot = COMMON_RULES.setbackStreet;
+        if(state.lot.streetEdge === 'left') sbL = COMMON_RULES.setbackStreet;
+        if(state.lot.streetEdge === 'right') sbR = COMMON_RULES.setbackStreet;
+
+        if (e.x < sbL || (e.x+e.w) > state.lot.w - sbR || e.y < sbTop || (e.y+e.h) > state.lot.h - sbBot) {
+            setbacksPass = false; e.valid = false; e.violations.push(`Setback breach`);
+        }
+    });
+    checks.push({ name: `Boundary Setbacks`, pass: setbacksPass });
+
+    // Update Text UI
+    document.getElementById('stat-area').innerText = `${lotArea.toFixed(0)} sq ft`;
+    document.getElementById('stat-density').innerText = `${density.toFixed(1)}`;
+    document.getElementById('stat-coverage').innerText = `${(covPct * 100).toFixed(1)}%`;
+    document.getElementById('stat-units').innerText = cottages.length;
+    document.getElementById('stat-parking').innerText = state.elements.filter(e => e.type === 'parking').length;
+
+    const cl = document.getElementById('checklist'); cl.innerHTML = '';
+    checks.forEach(c => {
+        const li = document.createElement('li'); li.className = c.pass ? 'pass' : 'fail';
+        li.innerHTML = `<span class="icon">${c.pass ? '✓' : '✗'}</span> ${c.name}`;
+        cl.appendChild(li);
+    });
+}
+
+/**
+ * RENDERING ENGINE (SVG)
+ */
+function render() {
+    const W = state.lot.w * PIXELS_PER_FOOT; const H = state.lot.h * PIXELS_PER_FOOT;
+    const pad = 40; svg.setAttribute('viewBox', `-${pad} -${pad} ${W + pad*2} ${H + pad*2}`);
+    
+    let html = `<defs>
+        <pattern id="grid" width="${PIXELS_PER_FOOT}" height="${PIXELS_PER_FOOT}" patternUnits="userSpaceOnUse"><rect width="${PIXELS_PER_FOOT}" height="${PIXELS_PER_FOOT}" fill="none" stroke="var(--grid-color)" stroke-width="0.5"/></pattern>
+        <pattern id="grid10" width="${PIXELS_PER_FOOT*10}" height="${PIXELS_PER_FOOT*10}" patternUnits="userSpaceOnUse"><rect width="${PIXELS_PER_FOOT*10}" height="${PIXELS_PER_FOOT*10}" fill="none" stroke="#cbd5e0" stroke-width="1"/></pattern>
+    </defs>`;
+
+    html += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--lot-bg)" stroke="#1a202c" stroke-width="3" />`;
+    html += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#grid)" /><rect x="0" y="0" width="${W}" height="${H}" fill="url(#grid10)" />`;
+
+    let sbTop=COMMON_RULES.setbackSideRear, sbBot=COMMON_RULES.setbackSideRear, sbL=COMMON_RULES.setbackSideRear, sbR=COMMON_RULES.setbackSideRear;
+    if(state.lot.streetEdge === 'top') sbTop = COMMON_RULES.setbackStreet;
+    if(state.lot.streetEdge === 'bottom') sbBot = COMMON_RULES.setbackStreet;
+    if(state.lot.streetEdge === 'left') sbL = COMMON_RULES.setbackStreet;
+    if(state.lot.streetEdge === 'right') sbR = COMMON_RULES.setbackStreet;
+
+    html += `<rect x="${sbL * PIXELS_PER_FOOT}" y="${sbTop * PIXELS_PER_FOOT}" width="${(state.lot.w - sbL - sbR) * PIXELS_PER_FOOT}" height="${(state.lot.h - sbTop - sbBot) * PIXELS_PER_FOOT}" fill="none" stroke="#e53e3e" stroke-width="1.5" stroke-dasharray="5,5" />`;
+
+    state.elements.forEach(e => {
+        const ew = e.w * PIXELS_PER_FOOT; const eh = e.h * PIXELS_PER_FOOT;
+        const ex = e.x * PIXELS_PER_FOOT; const ey = e.y * PIXELS_PER_FOOT;
+        const style = TYPES[e.type];
+        const isSel = e.id === state.selectedId ? 'selected' : ''; const isInv = !e.valid ? 'invalid' : '';
+        const cx = ex + ew/2; const cy = ey + eh/2;
+
+        html += `<g transform="rotate(${e.rot}, ${cx}, ${cy})" class="element ${isSel} ${isInv}" data-id="${e.id}" onmousedown="startDrag(event, ${e.id})" onmouseover="showTooltip(event, ${e.id})" onmouseout="hideTooltip()">
+            <rect x="${ex}" y="${ey}" width="${ew}" height="${eh}" fill="${style.fill}" stroke="${style.stroke}" />
+            ${e.type === 'cottage' ? `<rect x="${ex + ew/2 - 4}" y="${ey + eh - 2}" width="8" height="4" fill="#1a202c" />` : ''}
+            <text x="${cx}" y="${cy}" font-size="10" text-anchor="middle" dominant-baseline="middle" fill="#1a202c" style="pointer-events:none; font-weight: 500;">${e.w}'x${e.h}'</text>
+        </g>`;
+    });
+
+    svg.innerHTML = html;
+    runComplianceCheck();
+}
+
+/**
+ * INTERACTIVITY (Drag & Drop)
+ */
+function setupCanvasInteractions() {
+    svg.addEventListener('mousemove', drag); window.addEventListener('mouseup', endDrag);
+    svg.addEventListener('click', (e) => { if(e.target.tagName === 'svg' || e.target.tagName === 'rect' && !e.target.parentNode.classList.contains('element')) selectElement(null); });
+}
+
+function startDrag(evt, id) {
+    evt.stopPropagation(); selectElement(id);
+    const CTM = svg.getScreenCTM();
+    const pt = { x: (evt.clientX - CTM.e) / CTM.a, y: (evt.clientY - CTM.f) / CTM.d };
+    const el = state.elements.find(e => e.id === id);
+    dragInfo = { id, offsetX: pt.x - (el.x * PIXELS_PER_FOOT), offsetY: pt.y - (el.y * PIXELS_PER_FOOT) };
+}
+
+function drag(evt) {
+    if (!dragInfo) return; evt.preventDefault();
+    const CTM = svg.getScreenCTM();
+    const pt = { x: (evt.clientX - CTM.e) / CTM.a, y: (evt.clientY - CTM.f) / CTM.d };
+    const el = state.elements.find(e => e.id === dragInfo.id);
+    el.x = Math.max(-el.w, Math.min(state.lot.w, Math.round((pt.x - dragInfo.offsetX) / PIXELS_PER_FOOT)));
+    el.y = Math.max(-el.h, Math.min(state.lot.h, Math.round((pt.y - dragInfo.offsetY) / PIXELS_PER_FOOT)));
+    render();
+}
+function endDrag() { dragInfo = null; }
+
+function showTooltip(evt, id) {
+    if (dragInfo) return;
+    const el = state.elements.find(e => e.id === id);
+    if(!el) return;
+    let content = `<b>${TYPES[el.type].label}</b><br>${el.w}ft x ${el.h}ft (${el.w * el.h}sf)`;
+    if(!el.valid) content += `<br><span style="color:#fc8181">${el.violations.join('<br>')}</span>`;
+    tooltip.innerHTML = content; tooltip.style.opacity = 1;
+    tooltip.style.left = (evt.pageX + 15) + 'px'; tooltip.style.top = (evt.pageY + 15) + 'px';
+}
+function hideTooltip() { tooltip.style.opacity = 0; }
+
+function exportJSON() {
+    const a = document.createElement('a');
+    a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+    a.download = "cottage_os_project.json"; a.click();
+}
+function importJSON(event) {
+    const r = new FileReader();
+    r.onload = (e) => { state = JSON.parse(e.target.result); selectElement(null); render(); };
+    r.readAsText(event.target.files[0]);
+}
+function exportPNG() {
+    const canvas = document.createElement("canvas"); const ctx = canvas.getContext("2d");
+    const img = new Image(); const svgRect = svg.getBoundingClientRect();
+    canvas.width = svgRect.width * 2; canvas.height = svgRect.height * 2;
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(svg).replace('<svg', `<svg style="font-family: sans-serif;"`))));
+    img.onload = () => {
+        ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const a = document.createElement("a"); a.download = "cottage_os_export.png"; a.href = canvas.toDataURL("image/png"); a.click();
+    };
+}
+
+init();
+</script>
+</body>
+</html>
